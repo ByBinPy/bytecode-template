@@ -24,6 +24,7 @@ abstract class MetricFixtures {
     static void compileFixtures() throws IOException {
         Path source = classes.resolve("Fixtures.java");
         Files.writeString(source, """
+                interface WithCode { default int abs(int x) { return Math.abs(x); } }
                 interface Left { int CONSTANT = 1; void run(); }
                 interface Right { void run(); }
                 interface Both extends Left, Right {}

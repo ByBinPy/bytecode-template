@@ -1,6 +1,7 @@
 package org.example.services.scorers.impl;
 
 import org.example.domain.score.ABC;
+import org.example.util.EnrichAnalyzerUtil;
 import org.example.domain.score.Score;
 import org.example.domain.score.impl.ABCScore;
 import org.example.services.scorers.ClassScorerAnalyzer;
@@ -27,45 +28,9 @@ import java.util.jar.JarFile;
 public class ABCScoreAnalyzerClass implements ClassScorerAnalyzer<ABC> {
     @Override
     public Score<ABC> compute(JarFile analyzedProject) throws IOException {
-        Enumeration<JarEntry> enumeration = analyzedProject.entries();
-        ABCScore abcScore = new ABCScore();
-        while (enumeration.hasMoreElements()) {
-            JarEntry entry = enumeration.nextElement();
-            if (entry.isDirectory() || !entry.getName().endsWith(".class")) {
-                continue;
-            }
-            try (InputStream inputStream = analyzedProject.getInputStream(entry)) {
-                byte[] bytes = inputStream.readAllBytes();
-                ClassModel classModel = ClassFile.of().parse(bytes);
-                for (var method : classModel.methods()) {
-                    if (method.code().isEmpty()) {
-                        continue;
-                    }
-
-                    CodeModel code = method.code().get();
-                    int methodAssignments = 0;
-                    int methodBranches = 0;
-                    int methodConditions = 0;
-                    for (CodeElement codeElement : code.elementList()) {
-                        if (codeElement instanceof Instruction instruction) {
-                            switch (instruction) {
-                                case StoreInstruction _ -> methodAssignments++;
-                                case InvokeDynamicInstruction _, InvokeInstruction _ -> methodBranches++;
-                                case TableSwitchInstruction _, LookupSwitchInstruction _ -> methodConditions++;
-                                case BranchInstruction branchInstruction when branchInstruction.opcode().name().startsWith("IF") ->
-                                        methodConditions++;
-                                default -> {
-                                }
-                            }
-                        }
-                    }
-
-                    abcScore.updateScore(new ABC(methodAssignments, methodBranches, methodConditions));
-                }
-            }
-        }
-
-        return abcScore;
+        ABCScore total = new ABCScore();
+        computeForClasses(analyzedProject).values().forEach(total::updateScore);
+        return total;
     }
 
     public Map<String, ABC> computeForClasses(JarFile analyzedProject) throws IOException {
@@ -73,7 +38,7 @@ public class ABCScoreAnalyzerClass implements ClassScorerAnalyzer<ABC> {
         Map<String, ABC> abcByClass = new HashMap<>();
         while (enumeration.hasMoreElements()) {
             JarEntry entry = enumeration.nextElement();
-            if (entry.getName().endsWith(".class")) {
+            if (EnrichAnalyzerUtil.isClassEntry(entry)) {
                 try (InputStream inputStream = analyzedProject.getInputStream(entry)) {
                     ABCScore abcScore = new ABCScore();
                     byte[] bytes = inputStream.readAllBytes();
@@ -102,7 +67,7 @@ public class ABCScoreAnalyzerClass implements ClassScorerAnalyzer<ABC> {
                         }
                         abcScore.updateScore(new ABC(methodAssignments, methodBranches, methodConditions));
                     }
-                    abcByClass.put(entry.getRealName(), abcScore.getResult());
+                    abcByClass.put(classModel.thisClass().asInternalName() + ".class", abcScore.getResult());
                 }
             }
         }

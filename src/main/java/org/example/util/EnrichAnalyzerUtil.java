@@ -22,19 +22,25 @@ public class EnrichAnalyzerUtil {
     private EnrichAnalyzerUtil() {
     }
 
+    public static boolean isClassEntry(JarEntry entry) {
+        String path = entry.getName();
+        String file = path.substring(path.lastIndexOf('/') + 1);
+        return file.endsWith(".class") && !file.equals("module-info.class")
+                && !file.equals("package-info.class") && !path.startsWith("META-INF/versions/");
+    }
+
     public static void enrichClasses(JarFile analyzedProject, ClassVisitor analyzer) {
         Enumeration<JarEntry> enumeration = analyzedProject.entries();
 
         while (enumeration.hasMoreElements()) {
             JarEntry entry = enumeration.nextElement();
-            if (entry.getName().endsWith(".class")) {
-                ClassReader cr;
-                try {
-                    cr = new ClassReader(analyzedProject.getInputStream(entry));
-                } catch (IOException e) {
-                    throw new RuntimeException(e);
-                }
-                cr.accept(analyzer, 0);
+            if (!isClassEntry(entry)) {
+                continue;
+            }
+            try (var input = analyzedProject.getInputStream(entry)) {
+                new ClassReader(input).accept(analyzer, 0);
+            } catch (IOException e) {
+                throw new java.io.UncheckedIOException(entry.getName(), e);
             }
         }
     }
